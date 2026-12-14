@@ -106,7 +106,7 @@ class CoreTests(unittest.TestCase):
             d = "2026-12-14T1{}:00:00".format(i + 1)
             sh("git", "commit", "-q", "-m", msg, "--date", d, cwd=repo, env=dict(env, GIT_COMMITTER_DATE=d))
         sh("git", "tag", "-a", "2.4.1", "-m", "r", cwd=repo, env=dict(env, GIT_COMMITTER_DATE="2026-12-14T13:30:00"))
-        # git_activity skips repos whose .git files are older than the window start (08:00);
+        # git_activity skips repos whose .git files are older than the window start (09:00);
         # pin their mtimes to NOW so the test does not depend on the real time of day.
         for p in ("logs/HEAD", "index"):
             os.utime(repo / ".git" / p, (NOW.timestamp(), NOW.timestamp()))
@@ -117,7 +117,7 @@ class CoreTests(unittest.TestCase):
             "09:10\t0\t1\t{r}\tls\n"
             "10:15\t0\t12\t{r}\tvendor/bin/phpcs --standard=WordPress .\n"
             "13:40\t0\t3\t{r}\tsvn ci -m 'Release 2.4.1' --password hunter2\n"
-            "07:30\t0\t1\t{r}\tgit push\n".format(r=repo))   # before 08:00 -> must be excluded
+            "07:30\t0\t1\t{r}\tgit push\n".format(r=repo))   # before 09:00 -> must be excluded
         # activity samples incl. a Teams call
         core.p_activity(DAY).parent.mkdir(parents=True, exist_ok=True)
         lines = ["10:00\tMSTeams\tChat | Rafi | Techearty"]

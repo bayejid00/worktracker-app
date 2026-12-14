@@ -47,7 +47,8 @@ SKILL_PATHS = [
 ]
 
 DEFAULTS = {
-    "window_start": "08:00",          # eod-report skill: report covers 08:00 local -> now
+    "window_start": "09:00",          # report covers 09:00 local -> now
+    "auto_start": True,               # start tracking when the app opens, and open the app at login
     "eod_time": "18:00",              # when the app auto-writes the draft (only while tracking)
     "eod_style": "default",           # "default" (numbered list) or "short" (plain lines)
     "sample_interval_sec": 60,
@@ -59,6 +60,7 @@ DEFAULTS = {
                     "Sign in", "Settings"],
     "meeting_regex": r"(?i)\b(meeting|call with|in a call|standup|stand-up|huddle)\b",
     "min_meeting_minutes": 5,
+    "teams_graph": False,             # Microsoft Graph sign-in (chats + calendar); off: meetings come from window titles only
     "ms_client_id": "14d82eec-204b-4c2f-b7e8-296a70dab67e",   # Microsoft Graph Command Line Tools (public client)
     "ms_tenant": "organizations",                             # or your tenant id / domain
     "teams_poll_sec": 600,
@@ -86,6 +88,16 @@ def load_settings() -> dict:
     except (OSError, ValueError):
         pass
     return s
+
+
+def set_setting(key: str, value) -> None:
+    """Store one setting without copying every default into tracker.json."""
+    try:
+        s = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        s = {}
+    s[key] = value
+    save_settings(s)
 
 
 def save_settings(s: dict) -> None:
@@ -832,7 +844,7 @@ def build_entries(day: dt.date, settings: dict, now: dt.datetime | None = None) 
     # Meetings + Teams chats (Microsoft Graph when signed in, plus meetings detected from window titles)
     samples = read_activity(day, start, end)
     tm = teams_and_meetings(samples, settings)
-    tev = read_teams(day, start, end)
+    tev = read_teams(day, start, end) if settings.get("teams_graph") else []
     g_meetings = [e for e in tev if e["kind"] == "meeting"]
     g_msgs = [e for e in tev if e["kind"] == "message"]
     detected = list(tm["meetings"])
@@ -868,7 +880,9 @@ def build_entries(day: dt.date, settings: dict, now: dt.datetime | None = None) 
         if len(mb) > 5:
             mb = mb[:4] + ["Plus {} more Teams chats".format(len(mb) - 4)]
         entries.append({"title": "Microsoft Teams chats", "bullets": mb, "files": [], "repo": None})
-    if not ms_signed_in():
+    if not settings.get("teams_graph"):
+        pass
+    elif not ms_signed_in():
         confirm.append("Microsoft Teams isn't signed in - chats and calendar meetings aren't included "
                        "(menu > Settings > Sign in to Microsoft Teams).")
     else:
@@ -1019,11 +1033,11 @@ def polish_with_claude(day: dt.date | None = None) -> Path:
     evidence = (eod_dir() / ".last-evidence-{}.txt".format(day.isoformat())).read_text(encoding="utf-8")
     prompt = (
         "Follow this skill exactly to write my End of Day report.\n\n=== SKILL ===\n{skill}\n=== END SKILL ===\n\n"
-        "Today is {date}. Use ONLY the evidence below (it already covers 08:00 local to now). Do not invent work. "
+        "Today is {date}. Use ONLY the evidence below (it already covers {start} local to now). Do not invent work. "
         "Output the report in the skill's format, then a short 'Needs confirmation' list for anything unclear.\n\n"
         "=== TRACKER DRAFT ===\n{draft}\n\n=== EXTRA EVIDENCE (Asana, terminal, Teams, files) ===\n{evidence}\n\n"
         "=== WORKLOG DIGEST (wl report) ===\n{wl}\n"
-    ).format(skill=skill, date=day.strftime("%A, %b %d, %Y"), draft=draft_path.read_text(encoding="utf-8"),
+    ).format(skill=skill, date=day.strftime("%A, %b %d, %Y"), start=load_settings()["window_start"], draft=draft_path.read_text(encoding="utf-8"),
              evidence=evidence, wl=wl_report(day)[:30000])
     r = subprocess.run([claude, "-p"], input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420, cwd=str(HOME))
     if r.returncode != 0 or not r.stdout.strip():
@@ -1251,7 +1265,7 @@ def _chat_name(chat: dict, me_id: str) -> str:
 
 
 def poll_teams(settings: dict, now: dt.datetime | None = None) -> int:
-    """Pull today's (08:00 -> now) calendar meetings and YOUR chat messages from Microsoft Graph."""
+    """Pull today's (window start -> now) calendar meetings and YOUR chat messages from Microsoft Graph."""
     now = now or dt.datetime.now()
     start, _ = window_for(now.date(), settings, now)
     token = ms_access_token(settings)

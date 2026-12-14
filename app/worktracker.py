@@ -64,9 +64,10 @@ class WorkTrackerApp(rumps.App):
         for item in (
             rumps.MenuItem("Set Asana token…", callback=self.on_asana_token),
             rumps.MenuItem("Test Asana connection", callback=self.on_asana_test),
-            None,
-            rumps.MenuItem("Sign in to Microsoft Teams…", callback=self.on_ms_signin),
-            rumps.MenuItem("Test Teams connection", callback=self.on_ms_test),
+            *([None,
+               rumps.MenuItem("Sign in to Microsoft Teams…", callback=self.on_ms_signin),
+               rumps.MenuItem("Test Teams connection", callback=self.on_ms_test)]
+              if self.settings.get("teams_graph") else []),
             None,
             self.hook_item,
             None,
@@ -101,6 +102,19 @@ class WorkTrackerApp(rumps.App):
         # A flag left over from a crash would make the zsh hook log while the app thinks it is off.
         if core.is_tracking():
             core.set_tracking(False)
+
+        if self.settings.get("auto_start"):
+            # Open at login once by default; unticking "Launch at login" is remembered.
+            if not self.settings.get("login_item_set") and not core.login_item_enabled():
+                try:
+                    core.set_login_item(True, launcher_args())
+                    self.login_item.state = 1
+                except Exception:
+                    pass
+            if not self.settings.get("login_item_set"):
+                self.settings["login_item_set"] = True
+                core.set_setting("login_item_set", True)
+            self.start_tracking(announce=False)
 
     # ---- helpers ---------------------------------------------------------------------------
 
@@ -146,13 +160,16 @@ class WorkTrackerApp(rumps.App):
             self.refresh_status()
             notify("WorkTracker", "Tracking stopped.")
             return
+        self.start_tracking()
+
+    def start_tracking(self, announce=True):
         core.set_tracking(True)
         self.settings = core.load_settings()
         self.sample_timer.start()
         if core.get_asana_token():
             self.asana_timer.start()
             self.on_asana_tick(None)
-        if core.ms_signed_in():
+        if self.settings.get("teams_graph") and core.ms_signed_in():
             self.teams_timer.start()
             self.on_teams_tick(None)
         self.on_sample_tick(None)     # first sample now, so macOS shows its permission prompts immediately
@@ -162,9 +179,10 @@ class WorkTrackerApp(rumps.App):
             extras.append("terminal hook not installed")
         if not core.get_asana_token():
             extras.append("Asana token not set")
-        if not core.ms_signed_in():
+        if self.settings.get("teams_graph") and not core.ms_signed_in():
             extras.append("not signed in to Teams")
-        notify("WorkTracker", "Tracking started." + (" (" + ", ".join(extras) + ")" if extras else ""))
+        if announce or extras:
+            notify("WorkTracker", "Tracking started." + (" (" + ", ".join(extras) + ")" if extras else ""))
 
     def on_sample_tick(self, _):
         if not core.is_tracking():

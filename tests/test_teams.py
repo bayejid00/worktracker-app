@@ -92,6 +92,7 @@ class TeamsTests(unittest.TestCase):
 
     def test_1_signin_and_poll_and_report(self):
         s = core.load_settings()
+        s["teams_graph"] = True          # Graph sign-in is off by default
         self.assertFalse(core.ms_signed_in())
         dev = core.ms_device_start(s)
         self.assertEqual(dev["user_code"], "ABCD-1234")

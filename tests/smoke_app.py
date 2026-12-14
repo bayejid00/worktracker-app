@@ -28,6 +28,10 @@ r.quit_application = lambda: calls.append("quit")
 sys.modules["rumps"] = r
 
 import core, worktracker
+login = []
+core.set_login_item = lambda on, launcher=None: login.append(on)   # never touch real launchd
+core.login_item_enabled = lambda: bool(login and login[-1])
+core.set_setting("auto_start", False)
 core.take_app_sample = lambda s, now=None: core.append_app_sample("Code", "core.py", now)   # no osascript here
 core.existing_sampler_running = lambda: False
 app = worktracker.WorkTrackerApp()
@@ -39,9 +43,22 @@ assert core.p_activity(dt.date.today()).exists(), "app sample not written"
 Window.answer = "Checked release zip"; app.on_note(None)
 assert core.read_notes(dt.date.today())[0][1] == "Checked release zip"
 app.on_hook(None); assert core.hook_installed(); app.on_hook(None); assert not core.hook_installed()
-app.on_eod(None); time.sleep(1.0)
-assert (core.eod_dir() / "EOD-{}.md".format(dt.date.today().isoformat())).exists(), "EOD not written"
+app.on_eod(None)
+eod_file = core.eod_dir() / "EOD-{}.md".format(dt.date.today().isoformat())
+for _ in range(100):                     # written on a background thread
+    if eod_file.exists(): break
+    time.sleep(0.1)
+assert eod_file.exists(), "EOD not written"
 app.on_toggle(None)
 assert not core.is_tracking() and app.title == "○" and not app.sample_timer.on
 app.on_quit(None); assert calls[-1] == "quit"
+
+# default: tracking starts by itself and the app is added to login items once
+core.set_setting("auto_start", True)
+app2 = worktracker.WorkTrackerApp()
+assert core.is_tracking() and app2.title == "●" and app2.sample_timer.on and login == [True]
+core.set_login_item(False)                 # user unticks "Launch at login"
+worktracker.WorkTrackerApp()
+assert login == [True, False], "login item must not be re-added after the user removed it"
+core.set_tracking(False)
 print("smoke OK;", len(calls), "notifications")
