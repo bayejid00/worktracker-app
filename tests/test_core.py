@@ -106,6 +106,10 @@ class CoreTests(unittest.TestCase):
             d = "2026-12-14T1{}:00:00".format(i + 1)
             sh("git", "commit", "-q", "-m", msg, "--date", d, cwd=repo, env=dict(env, GIT_COMMITTER_DATE=d))
         sh("git", "tag", "-a", "2.4.1", "-m", "r", cwd=repo, env=dict(env, GIT_COMMITTER_DATE="2026-12-14T13:30:00"))
+        # git_activity skips repos whose .git files are older than the window start (08:00);
+        # pin their mtimes to NOW so the test does not depend on the real time of day.
+        for p in ("logs/HEAD", "index"):
+            os.utime(repo / ".git" / p, (NOW.timestamp(), NOW.timestamp()))
         (core.WL / ".repos.json").write_text(json.dumps([str(repo)]))
 
         core.p_terminal(DAY).parent.mkdir(parents=True, exist_ok=True)
