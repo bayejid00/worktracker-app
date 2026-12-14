@@ -17,6 +17,8 @@ OPTIONS = {
     "argv_emulation": False,
     "packages": ["rumps"],
     "includes": ["core", "version"] + STDLIB_EXTRAS,
+    # Not used; python.org 3.15 ships Tcl/Tk 9 frameworks with .a stubs that codesign rejects.
+    "excludes": ["tkinter", "_tkinter"],
     "plist": {
         "CFBundleName": "WorkTracker",
         "CFBundleDisplayName": "WorkTracker",
