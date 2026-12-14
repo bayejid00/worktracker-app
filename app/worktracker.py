@@ -200,7 +200,7 @@ class WorkTrackerApp(rumps.App):
         auto_flag = core.WL / "eod" / ".auto-{}".format(now.date().isoformat())
         if (now.hour, now.minute) >= (hh, mm) and not auto_flag.exists():
             auto_flag.parent.mkdir(parents=True, exist_ok=True)
-            auto_flag.write_text("done")
+            auto_flag.write_text("done", encoding="utf-8")
             self.on_eod(None, auto=True)
 
     # ---- EOD -------------------------------------------------------------------------------

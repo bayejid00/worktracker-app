@@ -82,7 +82,7 @@ RELEASE_ZIP = re.compile(r"^zip\b")
 def load_settings() -> dict:
     s = dict(DEFAULTS)
     try:
-        s.update(json.loads(SETTINGS_FILE.read_text()))
+        s.update(json.loads(SETTINGS_FILE.read_text(encoding="utf-8", errors="replace")))
     except (OSError, ValueError):
         pass
     return s
@@ -90,7 +90,7 @@ def load_settings() -> dict:
 
 def save_settings(s: dict) -> None:
     WL.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(s, indent=2))
+    SETTINGS_FILE.write_text(json.dumps(s, indent=2), encoding="utf-8")
 
 
 def is_tracking() -> bool:
@@ -99,14 +99,14 @@ def is_tracking() -> bool:
 
 def _log_session(kind: str) -> None:
     WL.mkdir(parents=True, exist_ok=True)
-    with open(SESSIONS, "a") as f:
+    with open(SESSIONS, "a", encoding="utf-8") as f:
         f.write("{}\t{}\n".format(int(time.time()), kind))
 
 
 def set_tracking(on: bool) -> None:
     WL.mkdir(parents=True, exist_ok=True)
     if on:
-        FLAG.write_text(str(int(time.time())))
+        FLAG.write_text(str(int(time.time())), encoding="utf-8")
         _log_session("start")
     else:
         try:
@@ -118,7 +118,7 @@ def set_tracking(on: bool) -> None:
 
 def tracking_started_at() -> dt.datetime | None:
     try:
-        return dt.datetime.fromtimestamp(int(FLAG.read_text().strip()))
+        return dt.datetime.fromtimestamp(int(FLAG.read_text(encoding="utf-8", errors="replace").strip()))
     except (OSError, ValueError):
         return None
 
@@ -142,7 +142,7 @@ def window_for(day: dt.date, settings: dict, now: dt.datetime | None = None):
 
 def _osa(script: str, timeout: int = 5) -> str | None:
     try:
-        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except Exception:
         return None
     return r.stdout.strip() if r.returncode == 0 else None
@@ -150,7 +150,7 @@ def _osa(script: str, timeout: int = 5) -> str | None:
 
 def idle_seconds() -> float:
     try:
-        out = subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["ioreg", "-c", "IOHIDSystem"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5).stdout
         for line in out.splitlines():
             if "HIDIdleTime" in line:
                 return int(line.split("=")[-1].strip()) / 1e9
@@ -369,7 +369,7 @@ add-zsh-hook precmd _wt_precmd
 
 def hook_installed() -> bool:
     try:
-        return HOOK_BEGIN in ZSHRC.read_text()
+        return HOOK_BEGIN in ZSHRC.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return False
 
@@ -377,8 +377,8 @@ def hook_installed() -> bool:
 def install_hook() -> str:
     WL.mkdir(parents=True, exist_ok=True)
     (WL / "terminal").mkdir(mode=0o700, exist_ok=True)
-    HOOK_FILE.write_text(HOOK_SCRIPT)
-    text = ZSHRC.read_text() if ZSHRC.exists() else ""
+    HOOK_FILE.write_text(HOOK_SCRIPT, encoding="utf-8")
+    text = ZSHRC.read_text(encoding="utf-8", errors="surrogateescape") if ZSHRC.exists() else ""
     if HOOK_BEGIN in text:
         return "Terminal hook already installed. Open a new terminal tab to use it."
     backup = HOME / ".zshrc.worklog.bak"
@@ -386,18 +386,18 @@ def install_hook() -> str:
         shutil.copy2(ZSHRC, backup)
     block = "\n{}\n[[ -f \"$HOME/worklog/terminal-hook.zsh\" ]] && source \"$HOME/worklog/terminal-hook.zsh\"\n{}\n".format(
         HOOK_BEGIN, HOOK_END)
-    ZSHRC.write_text(text + block)
+    ZSHRC.write_text(text + block, encoding="utf-8", errors="surrogateescape")
     return "Terminal hook added to ~/.zshrc (backup: ~/.zshrc.worklog.bak). Open a new terminal tab to use it."
 
 
 def remove_hook() -> str:
     try:
-        text = ZSHRC.read_text()
+        text = ZSHRC.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return "Nothing to remove."
     new = re.sub(r"\n?{}.*?{}\n?".format(re.escape(HOOK_BEGIN), re.escape(HOOK_END)), "\n", text, flags=re.S)
     if new != text:
-        ZSHRC.write_text(new)
+        ZSHRC.write_text(new, encoding="utf-8", errors="surrogateescape")
     return "Terminal hook removed from ~/.zshrc. Existing logs were kept."
 
 
@@ -413,7 +413,7 @@ def get_asana_token() -> str | None:
         return tok
     try:
         r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     except Exception:
@@ -424,7 +424,7 @@ def get_asana_token() -> str | None:
 def set_asana_token(token: str) -> None:
     user = os.environ.get("USER", "user")
     r = subprocess.run(["security", "add-generic-password", "-a", user, "-s", KEYCHAIN_SERVICE, "-w", token.strip(), "-U"],
-                       capture_output=True, text=True, timeout=10)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     if r.returncode != 0:
         raise AsanaError("Could not save to Keychain: " + r.stderr.strip())
 
@@ -510,7 +510,7 @@ def poll_asana(settings: dict, now: dt.datetime | None = None, client: Asana | N
     f.parent.mkdir(parents=True, exist_ok=True)
     seen = set()
     if f.exists():
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 seen.add(json.loads(line)["id"])
             except (ValueError, KeyError):
@@ -576,7 +576,7 @@ def read_asana(day: dt.date, start: dt.datetime, end: dt.datetime) -> list:
     f = p_asana(day)
     if not f.exists():
         return out
-    for line in f.read_text().splitlines():
+    for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             ev = json.loads(line)
             t = dt.datetime.fromisoformat(ev["ts"]).astimezone().replace(tzinfo=None)
@@ -592,7 +592,7 @@ def read_asana(day: dt.date, start: dt.datetime, end: dt.datetime) -> list:
 
 def _git(repo: str, *args: str) -> str:
     try:
-        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=20).stdout.strip()
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -600,12 +600,12 @@ def _git(repo: str, *args: str) -> str:
 def load_repos() -> list:
     cache = WL / ".repos.json"
     try:
-        return json.loads(cache.read_text())
+        return json.loads(cache.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         pass
     roots = [str(HOME / "Sites"), str(HOME / "Projects"), "/Applications/MAMP/htdocs"]
     try:
-        roots = json.loads((WL / "config.json").read_text()).get("repo_roots", roots)
+        roots = json.loads((WL / "config.json").read_text(encoding="utf-8", errors="replace")).get("repo_roots", roots)
     except (OSError, ValueError):
         pass
     repos = []
@@ -619,14 +619,14 @@ def load_repos() -> list:
                 repos.append(cur)
             dirs[:] = [] if cur.count("/") - base >= 5 else [d for d in dirs if d not in skip and not d.startswith(".")]
     try:
-        cache.write_text(json.dumps(repos))
+        cache.write_text(json.dumps(repos), encoding="utf-8")
     except OSError:
         pass
     return repos
 
 
 def git_activity(start: dt.datetime, end: dt.datetime, today: bool) -> list:
-    email = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True).stdout.strip()
+    email = subprocess.run(["git", "config", "--global", "user.email"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
     out = []
     since, until = start.strftime("%Y-%m-%d %H:%M"), end.strftime("%Y-%m-%d %H:%M")
     for repo in load_repos():
@@ -1001,7 +1001,7 @@ def wl_report(day: dt.date) -> str:
     if not wl.exists():
         return ""
     try:
-        return subprocess.run([str(wl), "report", day.isoformat()], capture_output=True, text=True, timeout=120).stdout
+        return subprocess.run([str(wl), "report", day.isoformat()], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).stdout
     except Exception:
         return ""
 
@@ -1025,7 +1025,7 @@ def polish_with_claude(day: dt.date | None = None) -> Path:
         "=== WORKLOG DIGEST (wl report) ===\n{wl}\n"
     ).format(skill=skill, date=day.strftime("%A, %b %d, %Y"), draft=draft_path.read_text(encoding="utf-8"),
              evidence=evidence, wl=wl_report(day)[:30000])
-    r = subprocess.run([claude, "-p"], input=prompt, capture_output=True, text=True, timeout=420, cwd=str(HOME))
+    r = subprocess.run([claude, "-p"], input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=420, cwd=str(HOME))
     if r.returncode != 0 or not r.stdout.strip():
         raise RuntimeError("Claude CLI failed: " + (r.stderr.strip()[:300] or "no output"))
     out = eod_dir() / "EOD-{}-claude.md".format(day.isoformat())
@@ -1037,7 +1037,7 @@ def polish_with_claude(day: dt.date | None = None) -> Path:
 
 def copy_to_clipboard(text: str) -> None:
     try:
-        subprocess.run(["pbcopy"], input=text, text=True, timeout=5)
+        subprocess.run(["pbcopy"], input=text, text=True, encoding="utf-8", errors="replace", timeout=5)
     except Exception:
         pass
 
@@ -1072,10 +1072,10 @@ def status_summary(now: dt.datetime | None = None) -> str:
     if not is_tracking():
         return "Not tracking"
     since = tracking_started_at()
-    n_app = sum(1 for _ in open(p_activity(now.date()))) if p_activity(now.date()).exists() else 0
-    n_term = sum(1 for _ in open(p_terminal(now.date()))) if p_terminal(now.date()).exists() else 0
-    n_asana = sum(1 for _ in open(p_asana(now.date()))) if p_asana(now.date()).exists() else 0
-    n_teams = sum(1 for _ in open(p_teams(now.date()))) if p_teams(now.date()).exists() else 0
+    n_app = sum(1 for _ in open(p_activity(now.date()), encoding="utf-8", errors="replace")) if p_activity(now.date()).exists() else 0
+    n_term = sum(1 for _ in open(p_terminal(now.date()), encoding="utf-8", errors="replace")) if p_terminal(now.date()).exists() else 0
+    n_asana = sum(1 for _ in open(p_asana(now.date()), encoding="utf-8", errors="replace")) if p_asana(now.date()).exists() else 0
+    n_teams = sum(1 for _ in open(p_teams(now.date()), encoding="utf-8", errors="replace")) if p_teams(now.date()).exists() else 0
     return "Tracking since {} · {} app samples · {} commands · {} Asana · {} Teams".format(
         since.strftime("%H:%M") if since else "?", n_app, n_term, n_asana, n_teams)
 
@@ -1093,7 +1093,7 @@ class GraphError(Exception):
 def _kc_get(service: str) -> str | None:
     try:
         r = subprocess.run(["security", "find-generic-password", "-s", service, "-w"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
     except Exception:
         return None
@@ -1102,7 +1102,7 @@ def _kc_get(service: str) -> str | None:
 def _kc_set(service: str, value: str) -> None:
     user = os.environ.get("USER", "user")
     r = subprocess.run(["security", "add-generic-password", "-a", user, "-s", service, "-w", value, "-U"],
-                       capture_output=True, text=True, timeout=10)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     if r.returncode != 0:
         raise GraphError("Could not save to Keychain: " + r.stderr.strip())
 
@@ -1261,7 +1261,7 @@ def poll_teams(settings: dict, now: dt.datetime | None = None) -> int:
     f.parent.mkdir(parents=True, exist_ok=True)
     seen = set()
     if f.exists():
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
                 seen.add(json.loads(line)["id"])
             except (ValueError, KeyError):
@@ -1336,7 +1336,7 @@ def read_teams(day: dt.date, start: dt.datetime, end: dt.datetime) -> list:
     f = p_teams(day)
     if not f.exists():
         return out
-    for line in f.read_text().splitlines():
+    for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             ev = json.loads(line)
             t0 = dt.datetime.fromisoformat(ev["ts"]).astimezone().replace(tzinfo=None)
