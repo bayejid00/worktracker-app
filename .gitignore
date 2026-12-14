@@ -1,0 +1,9 @@
+build/
+dist/
+release/
+.venv/
+__pycache__/
+*.pyc
+assets/WorkTracker.icns
+assets/*.iconset/
+.DS_Store
